@@ -88,6 +88,8 @@ pub fn clock(minutes: i64, h24: bool) -> String {
     let (h, m) = (minutes / 60 % 24, minutes % 60);
     if h24 {
         format!("{h}:{m:02}")
+    } else if crate::i18n::chinese() {
+        format!("{}{}:{m:02}", if h < 12 { "上午" } else { "下午" }, if h % 12 == 0 { 12 } else { h % 12 })
     } else {
         format!("{}:{m:02} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" })
     }
@@ -105,10 +107,18 @@ pub fn countdown(secs: i64) -> String {
 
 /// `4h 13m`, `8m`, `20s`.
 pub fn span(secs: i64) -> String {
+    let zh = crate::i18n::chinese();
     if (1..60).contains(&secs) {
-        return format!("{secs}s");
+        return if zh { format!("{secs}秒") } else { format!("{secs}s") };
     }
     let m = (secs.max(0) + 30) / 60;
+    if zh {
+        return match m {
+            1440.. => format!("{}天{}时", m / 1440, m / 60 % 24),
+            60.. => format!("{}时{}分", m / 60, m % 60),
+            _ => format!("{m}分"),
+        };
+    }
     if m >= 1440 {
         format!("{}d {}h", m / 1440, m / 60 % 24)
     } else if m >= 60 {
@@ -121,6 +131,7 @@ pub fn span(secs: i64) -> String {
 /// The same without rounding, for what somebody has asked for: `1m 30s`.
 pub fn exact(secs: i64) -> String {
     match secs {
+        61..3600 if secs % 60 != 0 && crate::i18n::chinese() => format!("{}分{}秒", secs / 60, secs % 60),
         61..3600 if secs % 60 != 0 => format!("{}m {}s", secs / 60, secs % 60),
         _ => span(secs),
     }

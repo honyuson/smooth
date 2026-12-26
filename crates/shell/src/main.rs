@@ -36,6 +36,15 @@ const HELP: &str = "smooth [option]
   --uninstall   remove that copy
   --version";
 
+const HELP_ZH: &str = "smooth [选项]
+  （无参数）    启动程序，或打开已运行实例的设置
+  --try         与 Windows 任务栏并排运行，不隐藏任务栏，也不接管快捷键
+  --quit        退出正在运行的程序
+  --restore     恢复 Windows 任务栏
+  --install     安装程序并创建快捷方式
+  --uninstall   卸载程序
+  --version     显示版本号";
+
 /// How long to wait for Explorer where there is nothing else to do.
 const PATIENCE: Duration = Duration::from_secs(2);
 
@@ -54,7 +63,8 @@ fn main() {
         }
     };
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
-    smooth_core::i18n::set_polish(util::system_look().polish);
+    smooth_core::i18n::set_language(util::system_look().language);
+    let help = if smooth_core::i18n::chinese() { HELP_ZH } else { HELP };
     match first {
         "" | "--try" => run(first == "--try"),
         "--render" => {
@@ -77,9 +87,10 @@ fn main() {
         "--uninstall" => end(install::uninstall()),
         "--claude-statusline" => install::claude_line(),
         "--version" => println!("{} {}", smooth_core::APP, env!("CARGO_PKG_VERSION")),
-        "--help" | "-h" | "/?" => println!("{HELP}"),
+        "--help" | "-h" | "/?" => println!("{help}"),
         other => {
-            eprintln!("unknown option: {other}\n{HELP}");
+            let msg = if smooth_core::i18n::chinese() { "未知选项" } else { "unknown option" };
+            eprintln!("{msg}: {other}\n{help}");
             std::process::exit(2);
         }
     }
