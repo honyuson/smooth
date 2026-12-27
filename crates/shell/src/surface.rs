@@ -97,6 +97,10 @@ impl Body {
         let last = ((self.total / tile).ceil() as i32 - 1).max(0);
         let from = (((self.scroll - tile * 0.5) / tile).floor() as i32).clamp(0, last);
         let to = (((self.scroll + self.area.h + tile * 0.5) / tile).floor() as i32).clamp(0, last);
+        // A wheel notch usually stays within the tiles already on the GPU.
+        if !again && (from..=to).all(|i| self.strips.contains_key(&i)) {
+            return Ok(());
+        }
         let kids = self.scroller.Children()?;
         self.strips.retain(|i, l| {
             let keep = (from - !again as i32..=to + !again as i32).contains(i);
@@ -185,8 +189,12 @@ impl Body {
     fn mark(&self, k: f32, spring: Option<Spring>) -> Result<()> {
         let h = (self.area.h * self.area.h / self.total.max(1.0)).max(24.0);
         let y = (self.area.h - h) * self.scroll / self.limit().max(1.0);
+        if spring.is_some() {
+            // The track and its horizontal position are fixed for the life of this body.
+            return go(&self.thumb, h!("Offset.Y"), None, y * k, spring, Duration::ZERO);
+        }
         self.thumb.SetSize(Vector2 { X: (3.0 * k).round(), Y: h * k })?;
-        glide(&self.thumb, ((self.area.w - 4.0) * k).round(), y * k, spring)
+        glide(&self.thumb, ((self.area.w - 4.0) * k).round(), y * k, None)
     }
     fn go(&mut self, cx: &Cx, w: &What, to: f32, spring: Option<Spring>) -> Result<()> {
         let to = to.clamp(0.0, self.limit());
@@ -195,7 +203,7 @@ impl Body {
         }
         self.scroll = to;
         self.paint(cx, w, false)?;
-        glide(&self.scroller, 0.0, -(to * cx.scale).round(), spring)?;
+        go(&self.scroller, h!("Offset.Y"), None, -(to * cx.scale).round(), spring, Duration::ZERO)?;
         // Show for a moment where we are.
         self.mark(cx.scale, spring)?;
         let a = cx.gfx.compositor.CreateScalarKeyFrameAnimation()?;
@@ -839,7 +847,10 @@ impl Surface {
             let (out, into) = (cx.motion.content_out(), cx.motion.content_in());
             if !into.is_zero() {
                 let (ax, ay) = self.glass.anchor();
-                for v in [&next.root, &next.above] {
+                // Only animate the overflow layer when this page actually has icons
+                // outside the glass. Empty layers would otherwise animate for 450 ms.
+                let overflow = (!next.sprites.is_empty()).then_some(&next.above);
+                for v in std::iter::once(&next.root).chain(overflow) {
                     fade(v, Some(0.0), 1.0, into, out.mul_f32(0.5))?;
                     // It opens up together with the glass.
                     v.SetCenterPoint(Vector3 { X: next.size.w * ax, Y: next.size.h * ay, Z: 0.0 })?;

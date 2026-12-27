@@ -251,8 +251,15 @@ impl App {
             if let (Slot::Bar(i), true) = (slot, was.is_none_or(|w| (w.0, w.1) != (win, slot))) {
                 self.screens[n].lift(&self.st, i, true, self.motion);
             }
-            if over_apps && !matches!(was, Some((w, Slot::Bar(Island::Apps), _)) if w == win) {
-                self.screens[n].magnify(at.map(|a| a.0), self.motion);
+            if over_apps {
+                if matches!(was, Some((w, Slot::Bar(Island::Apps), _)) if w == win) {
+                    // Crossing an icon boundary is also a pointer sample.
+                    if let Some((x, _)) = at {
+                        self.screens[n].lens_to(x);
+                    }
+                } else {
+                    self.screens[n].magnify(at.map(|a| a.0), self.motion);
+                }
             }
         }
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());

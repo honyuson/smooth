@@ -289,7 +289,7 @@ impl Lens {
     pub fn attach(&self, v: &Visual, reach: f32, max: f32) -> Result<()> {
         let c = v.Compositor()?;
         let near = "Max(0, 1 - Abs(this.Target.Offset.X + this.Target.Size.X / 2 - l.x) / r)";
-        let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3(1 + l.k * m * {near} * {near} * (3 - 2 * {near}), 1 + l.k * m * {near} * {near} * (3 - 2 * {near}), 1)")))?;
+        let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3(1, 1, 1) + Vector3(m, m, 0) * (l.k * {near} * {near} * (3 - 2 * {near}))")))?;
         e.SetReferenceParameter(h!("l"), &self.props)?;
         e.SetScalarParameter(h!("r"), reach)?;
         e.SetScalarParameter(h!("m"), max - 1.0)?;

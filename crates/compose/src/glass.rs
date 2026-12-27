@@ -329,10 +329,13 @@ impl Glass {
     pub fn visible(&self) -> bool {
         self.visible.get()
     }
-    pub fn show(&self) -> Result<()> {
+    fn reveal(&self) -> Result<()> {
         self.visible.set(true);
         self.fade_until.set(None);
-        self.root.SetIsVisible(true)?;
+        self.root.SetIsVisible(true)
+    }
+    pub fn show(&self) -> Result<()> {
+        self.reveal()?;
         fade(&self.root, None, 1.0, Duration::ZERO, Duration::ZERO)?;
         scale(&self.root, None, 1.0, None, Duration::ZERO)
     }
@@ -368,13 +371,13 @@ impl Glass {
     }
     /// Fade and scale in from the point nearest its owner.
     pub fn pop_in(&self, from: (f32, f32), time: Duration) -> Result<()> {
-        self.show()?;
         if time.is_zero() {
-            return Ok(());
+            return self.show();
         }
+        // The explicit starting keys replace show()'s immediate opacity and scale resets.
+        self.reveal()?;
         self.root.SetCenterPoint(Vector3 { X: from.0, Y: from.1, Z: 0.0 })?;
-        fade(&self.root, Some(0.0), 1.0, time, Duration::ZERO)?;
-        zoom(&self.root, Some(0.93), 1.0, time)
+        self.pop(Some((0.0, 0.93)), (1.0, 1.0), time)
     }
     pub fn pop_out(&self, time: Duration) -> Result<()> {
         if time.is_zero() || !self.visible() {
@@ -382,8 +385,25 @@ impl Glass {
         }
         self.visible.set(false);
         self.fade_until.set(Some(Instant::now() + time));
-        fade(&self.root, None, 0.0, time, Duration::ZERO)?;
-        zoom(&self.root, None, 0.96, time)
+        self.pop(None, (0.0, 0.96), time)
+    }
+
+    fn pop(&self, from: Option<(f32, f32)>, to: (f32, f32), time: Duration) -> Result<()> {
+        // The usual easing flattens early enough for several high-refresh frames to
+        // round to identical pixels. Keep a little motion through the last frame.
+        let c = &self.gfx.compositor;
+        let curve = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.18, Y: 0.65 }, Vector2 { X: 0.42, Y: 0.94 })?;
+        let animate = |start: Option<f32>, end: f32, names: &[&HSTRING]| -> Result<()> {
+            let a = c.CreateScalarKeyFrameAnimation()?;
+            if let Some(value) = start {
+                a.InsertKeyFrame(0.0, value)?;
+            }
+            a.InsertKeyFrameWithEasingFunction(1.0, end, &curve)?;
+            a.SetDuration(span(time))?;
+            names.iter().try_for_each(|name| self.root.StartAnimation(name, &a))
+        };
+        animate(from.map(|v| v.0), to.0, &[h!("Opacity")])?;
+        animate(from.map(|v| v.1), to.1, &SIDES)
     }
     /// On its way out, but still to be seen.
     pub fn leaving(&self) -> bool {
@@ -469,11 +489,17 @@ pub fn put(o: &impl Interface, name: &HSTRING, v: f32) -> Result<()> {
 /// Send one number of something to a value: on a spring that starts from where it is, as fast as it
 /// moves, or from `from`; without a spring at once. It sets out `after` a while.
 pub fn go(o: &impl Interface, name: &HSTRING, from: Option<f32>, to: f32, on: Option<Spring>, after: Duration) -> Result<()> {
+    spring_to(o, &[name], from, to, on, after)
+}
+
+// A uniform scale can start both axes from the same animation template.
+// Each StartAnimation still takes its own current value when reversing.
+fn spring_to(o: &impl Interface, names: &[&HSTRING], from: Option<f32>, to: f32, on: Option<Spring>, after: Duration) -> Result<()> {
     let o: CompositionObject = o.cast()?;
     let c = o.Compositor()?;
     // A spring without a way to go would not even start, and leave everything as it is.
     let Some(s) = on.filter(|_| from != Some(to)) else {
-        return put(&o, name, to);
+        return names.iter().try_for_each(|name| put(&o, name, to));
     };
     let a = c.CreateSpringScalarAnimation()?;
     a.SetDampingRatio(s.zeta)?;
@@ -486,10 +512,10 @@ pub fn go(o: &impl Interface, name: &HSTRING, from: Option<f32>, to: f32, on: Op
         a.SetDelayTime(span(after))?;
         a.SetDelayBehavior(AnimationDelayBehavior::SetInitialValueBeforeDelay)?;
     }
-    o.StartAnimation(name, &a)
+    names.iter().try_for_each(|name| o.StartAnimation(name, &a))
 }
 pub fn scale(v: &impl Interface, from: Option<f32>, to: f32, on: Option<Spring>, after: Duration) -> Result<()> {
-    SIDES.iter().try_for_each(|n| go(v, n, from, to, on, after))
+    spring_to(v, &SIDES, from, to, on, after)
 }
 
 /// Quick start, long soft landing.
