@@ -64,7 +64,7 @@ fn main() {
     };
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     smooth_core::i18n::set_language(util::system_look().language);
-    let help = if smooth_core::i18n::chinese() { HELP_ZH } else { HELP };
+    let help = if smooth_core::i18n::simplified_chinese() { HELP_ZH } else { HELP };
     match first {
         "" | "--try" => run(first == "--try"),
         "--render" => {
@@ -89,7 +89,7 @@ fn main() {
         "--version" => println!("{} {}", smooth_core::APP, env!("CARGO_PKG_VERSION")),
         "--help" | "-h" | "/?" => println!("{help}"),
         other => {
-            let msg = if smooth_core::i18n::chinese() { "未知选项" } else { "unknown option" };
+            let msg = if smooth_core::i18n::simplified_chinese() { "未知选项" } else { "unknown option" };
             eprintln!("{msg}: {other}\n{help}");
             std::process::exit(2);
         }
